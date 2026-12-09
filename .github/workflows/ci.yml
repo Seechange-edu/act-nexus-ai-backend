@@ -177,6 +177,13 @@ jobs:
             echo "Waiting for Docker deploy lock (up to 180s)"
             flock -w 180 9 || finish lock_failed lock_timeout
 
+            # MCP returns host paths. Mount only its artifact directory at the same path.
+            mcp_download_dir=/home/forge/.notebooklm-mcp-cli/downloads
+            if [[ ! -d "$mcp_download_dir" || ! -x "$mcp_download_dir" ]]; then
+              printf 'NotebookLM MCP download directory is missing or inaccessible: %s\n' "$mcp_download_dir"
+              finish preflight_failed mcp_download_directory
+            fi
+
             # A failed pull must not disturb the old container.
             printf '%s\n' "$ECR_TOKEN" |
               docker login --username AWS --password-stdin "$ECR_REGISTRY" ||
@@ -200,6 +207,7 @@ jobs:
               --name "$CONTAINER_NAME" \
               -p "$OUT_PORT:$PORT" \
               -v /tmp:/tmp:rw \
+              --mount "type=bind,source=$mcp_download_dir,target=$mcp_download_dir" \
               -e PYTHONPATH=/app \
               -e PYTHONUNBUFFERED=1 \
               ${{ env.RUN_ARGS }} \
