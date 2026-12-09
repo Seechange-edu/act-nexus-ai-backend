@@ -208,6 +208,7 @@ jobs:
               -p "$OUT_PORT:$PORT" \
               -v /tmp:/tmp:rw \
               --mount "type=bind,source=$mcp_download_dir,target=$mcp_download_dir" \
+              -e "NEXUS_MCP_DOWNLOAD_DIR=$mcp_download_dir" \
               -e PYTHONPATH=/app \
               -e PYTHONUNBUFFERED=1 \
               ${{ env.RUN_ARGS }} \
@@ -219,8 +220,22 @@ jobs:
               --log-opt awslogs-create-group=true \
               "$IMAGE_URI") || finish container_start_failed docker_run
 
-            deadline=$((SECONDS + 120))
             [[ -n "$container_id" ]] || finish container_start_failed empty_container_id
+
+            # File deletion needs directory write access for the host-mapped app UID.
+            if ! command -v setfacl >/dev/null; then
+              echo 'Warning: setfacl is unavailable; NotebookLM download cleanup may be denied.'
+            elif app_pid=$(timeout 3s docker container inspect --format '{{.State.Pid}}' "$container_id") &&
+              [[ "$app_pid" =~ ^[1-9][0-9]*$ ]] &&
+              app_uid=$(awk '/^Uid:/ { print $5; exit }' "/proc/$app_pid/status") &&
+              [[ "$app_uid" =~ ^[0-9]+$ ]] &&
+              timeout 3s setfacl -m "u:${app_uid}:rwx" "$mcp_download_dir"; then
+              printf 'Granted NotebookLM download cleanup access to host UID %s\n' "$app_uid"
+            else
+              echo 'Warning: could not grant NotebookLM download cleanup access; continuing deployment.'
+            fi
+
+            deadline=$((SECONDS + 120))
             echo "Waiting for $container_id on the published host port"
 
             # Each request uses at most three seconds and never exceeds the time left.
