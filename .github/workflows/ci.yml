@@ -179,6 +179,11 @@ jobs:
 
             # MCP returns host paths. Mount only its artifact directory at the same path.
             mcp_download_dir=/home/forge/.notebooklm-mcp-cli/downloads
+            if [[ ! -e "$mcp_download_dir" && ! -L "$mcp_download_dir" && -d "${mcp_download_dir%/*}" ]]; then
+              if mkdir -- "$mcp_download_dir"; then
+                printf 'Created NotebookLM MCP download directory: %s\n' "$mcp_download_dir"
+              fi
+            fi
             if [[ ! -d "$mcp_download_dir" || ! -x "$mcp_download_dir" ]]; then
               printf 'NotebookLM MCP download directory is missing or inaccessible: %s\n' "$mcp_download_dir"
               finish preflight_failed mcp_download_directory
