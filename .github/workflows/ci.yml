@@ -177,10 +177,12 @@ jobs:
             echo "Waiting for Docker deploy lock (up to 180s)"
             flock -w 180 9 || finish lock_failed lock_timeout
 
-            # MCP returns host paths. Mount only its artifact directory at the same path.
-            mcp_download_dir=/home/forge/.notebooklm-mcp-cli/downloads
+            # Every MCP account writes here. The directory sits on the /tmp mount below,
+            # so a new account does not need its own bind mount. Do not set the sticky bit:
+            # the container user must be able to delete files owned by forge.
+            mcp_download_dir=/tmp/notebooklm-downloads
             if [[ ! -e "$mcp_download_dir" && ! -L "$mcp_download_dir" && -d "${mcp_download_dir%/*}" ]]; then
-              if mkdir -- "$mcp_download_dir"; then
+              if mkdir -m 775 -- "$mcp_download_dir"; then
                 printf 'Created NotebookLM MCP download directory: %s\n' "$mcp_download_dir"
               fi
             fi
@@ -212,7 +214,6 @@ jobs:
               --name "$CONTAINER_NAME" \
               -p "$OUT_PORT:$PORT" \
               -v /tmp:/tmp:rw \
-              --mount "type=bind,source=$mcp_download_dir,target=$mcp_download_dir" \
               -e "NEXUS_MCP_DOWNLOAD_DIR=$mcp_download_dir" \
               -e PYTHONPATH=/app \
               -e PYTHONUNBUFFERED=1 \
